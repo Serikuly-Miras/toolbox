@@ -1,0 +1,6 @@
+# darktable exports and rendered photos, too big for git
+/darktable/
+/site/
+/instagram/
+
+.DS_Store
