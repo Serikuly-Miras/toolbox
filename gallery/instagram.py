@@ -1,20 +1,40 @@
+import re
 import shutil
 import sys
 from functools import partial
 
-from gallery import CONFIG, EXPORTS_DIR, HERE, JPEG_OPTIONS, fail, read_meta
 from PIL import Image, ImageCms, ImageDraw, ImageFilter, ImageFont
 from rich.progress import track
+
+from gallery import CONFIG, EXPORTS_DIR, HERE, JPEG_OPTIONS, fail, is_drawn, read_meta
 
 SETTINGS = CONFIG["instagram"]
 OUT_DIR = HERE / SETTINGS["out_dir"]
 FRAME_SIZE = tuple(SETTINGS["size_px"])
-POSTS = SETTINGS["posts"]
+POSTS_FILE = HERE / "posts.txt"
 PANORAMA = SETTINGS["panorama"]
 TAGS = SETTINGS["tags"]
 SHARPEN = ImageFilter.UnsharpMask(**SETTINGS["unsharp_mask"])
 CAPTION = SETTINGS["caption"]
 SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
+
+def read_posts(text):
+    """Posts split by blank lines: a name, then the cover's rows, a line each, with the
+    row's photo ids side by side and - for an empty cell."""
+    posts = {}
+    for block in re.split(r"\n\s*\n", text.strip()):
+        name, *rows = block.splitlines()
+        name = name.strip()
+        if name in posts:
+            fail(f"post {name} is in {POSTS_FILE.name} twice")
+        posts[name] = [
+            [id if id != "-" else None for id in row.split()] for row in rows
+        ]
+    return posts
+
+
+POSTS = read_posts(POSTS_FILE.read_text())
 
 
 class Layout:
@@ -47,7 +67,9 @@ def is_panorama(ratio):
 
 def open_photo(path):
     with Image.open(path) as image:
-        return image.convert("RGB")
+        photo = image.convert("RGB")
+        photo.info["drawn"] = is_drawn(image)
+        return photo
 
 
 def write(layout, canvas, text, y, right=False):
@@ -83,8 +105,11 @@ def paste_into(layout, canvas, photo, box):
     layout.shrinks.append(1 / scale)
     if not 1 <= scale < 1.005:
         size = (round(photo.width * scale), round(photo.height * scale))
-        photo = photo.resize(size, Image.Resampling.LANCZOS)
-        if layout.scale == 1:  # sharpen back what downscaling softened
+        drawn = photo.info["drawn"]
+        photo = photo.resize(
+            size, Image.Resampling.BOX if drawn else Image.Resampling.LANCZOS
+        )
+        if layout.scale == 1 and not drawn:  # sharpen back what downscaling softened
             photo = photo.filter(SHARPEN)
     canvas.paste(photo, (x + (width - photo.width) // 2, y))
 
@@ -242,7 +267,7 @@ def main():
             shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
     print(f"instagram: {len(POSTS)} posts written, a folder each in {OUT_DIR.name}/")
     for id in unused:
-        print(f"instagram: {id} is in no post, add it under [instagram.posts]")
+        print(f"instagram: {id} is in no post, add it to {POSTS_FILE.name}")
     for gear in sorted(untagged_gear):
         print(f"instagram: no tags for {gear}, add it under [instagram.tags]")
 

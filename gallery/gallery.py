@@ -67,15 +67,19 @@ def read_meta(export, image):
     return day.replace(":", "-"), {k: v for k, v in meta.items() if v}
 
 
+def is_drawn(image):
+    """Made in code, not by a camera: its hard edges get halos from Lanczos."""
+    return ExifTags.Base.Model not in image.getexif()
+
+
 def write_images(image, files):
     """The framed photo at full size, then scaled down for the gallery."""
     framed = ImageOps.expand(
         image.convert("RGB"), round(FRAME_SHARE * min(image.size)), fill="white"
     )
     framed.save(files["full"], **AVIF_OPTIONS)
-    preview = ImageOps.contain(
-        framed, (PREVIEW_WIDTH, PREVIEW_WIDTH * 4), Image.Resampling.LANCZOS
-    )
+    resampling = Image.Resampling.BOX if is_drawn(image) else Image.Resampling.LANCZOS
+    preview = ImageOps.contain(framed, (PREVIEW_WIDTH, PREVIEW_WIDTH * 4), resampling)
     preview.save(files["preview"], **AVIF_OPTIONS)
     preview.save(files["fallback"], **JPEG_OPTIONS)
 

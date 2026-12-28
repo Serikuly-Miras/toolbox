@@ -14,5 +14,5 @@ uv run instagram.py
 uv run instagram.py --full-res
 ```
 
-- Writes a folder per post in `gallery.toml` to `instagram/`, with its `tags.txt`.
+- Writes a folder per post in `posts.txt` to `instagram/`, with its `tags.txt`.
 - `--full-res` adds TIFFs at the photos' own resolution.
